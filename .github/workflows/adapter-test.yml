@@ -1,0 +1,28 @@
+name: Test timing adapter
+on: [push]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate a browser-generated export and reject an overlapping cue
+        run: |
+          python3 tools/render-adapter/uct_to_timeline.py fixtures/browser-export.json > /tmp/captions.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import subprocess
+          captions = json.loads(Path('/tmp/captions.json').read_text())
+          assert captions[0]['start'] == .330 and captions[-1]['end'] == 8
+          assert len(captions) == 2
+          export = json.loads(Path('fixtures/browser-export.json').read_text())
+          export['phrases'][0]['end'] += 1
+          Path('/tmp/overlap.json').write_text(json.dumps(export))
+          invoke = ['python3', 'tools/render-adapter/uct_to_timeline.py', '/tmp/overlap.json']
+          assert subprocess.run(invoke, capture_output=True).returncode == 2
+          import wave
+          with wave.open('synthetic-silent.wav', 'rb') as wav:
+              assert wav.getnframes() == 64000 and not any(wav.readframes(64000))
+          PY
