@@ -1,6 +1,7 @@
 'use strict';
-const CACHE='uct-shell-1', ROOT=self.registration.scope;
-const SHELL=['./','index.html','style.css','app.js?v=7','NotoNastaliqUrdu.ttf'];
+importScripts('./version.js');
+const CACHE='uct-shell-'+globalThis.UCT_VERSION, ROOT=self.registration.scope;
+const SHELL=['./','index.html','style.css','version.js','app.js','NotoNastaliqUrdu.ttf'];
 self.addEventListener('install', e=>e.waitUntil((async()=>{
   const cache=await caches.open(CACHE);
   await cache.addAll(SHELL.map(path=>new Request(new URL(path,ROOT),{cache:'reload'})));
