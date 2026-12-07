@@ -1,0 +1,50 @@
+{
+  "format": "uctjson",
+  "version": 1,
+  "source": {
+    "filename": "synthetic-tone.wav",
+    "duration": 8000,
+    "fingerprint": "128044-8000"
+  },
+  "phrases": [
+    {
+      "id": "p1",
+      "urdu": "بسم اللہ",
+      "roman": "Bismillah",
+      "start": 330,
+      "end": 2000,
+      "urduTokens": [
+        {
+          "id": "p1-u1",
+          "text": "بسم",
+          "start": 330,
+          "end": 860,
+          "provenance": "reviewed"
+        },
+        {
+          "id": "p1-u2",
+          "text": "اللہ",
+          "start": 860,
+          "end": 2000,
+          "provenance": "estimated"
+        }
+      ]
+    },
+    {
+      "id": "p2",
+      "urdu": "رحمن",
+      "roman": "Rahman",
+      "start": 2000,
+      "end": 8000,
+      "urduTokens": [
+        {
+          "id": "p2-u1",
+          "text": "رحمن",
+          "start": 2000,
+          "end": 8000,
+          "provenance": "estimated"
+        }
+      ]
+    }
+  ]
+}
