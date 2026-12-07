@@ -1,6 +1,6 @@
 'use strict';
 importScripts('./version.js');
-const CACHE='uct-shell-'+globalThis.UCT_VERSION, ROOT=self.registration.scope;
+const CACHE='uct-shell-'+globalThis.UCT_VERSION+'-export-header', ROOT=self.registration.scope;
 const SHELL=['./','index.html','style.css','version.js','app.js','NotoNastaliqUrdu.ttf'];
 self.addEventListener('install', e=>e.waitUntil((async()=>{
   const cache=await caches.open(CACHE);
