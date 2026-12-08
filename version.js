@@ -1,1 +1,1 @@
-globalThis.UCT_VERSION = '1.0.0';
+globalThis.UCT_VERSION = '1.1.0';
