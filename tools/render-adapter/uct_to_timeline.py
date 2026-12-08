@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 
+
 SCHEMA = Path(__file__).resolve().parents[2] / 'schema' / 'timing.schema.json'
 TYPES = {'object': dict, 'array': list, 'string': str, 'integer': int, 'null': type(None)}
 
@@ -84,13 +85,63 @@ def captions(data):
             for p in data['phrases']]
 
 
+def karaoke_ass(data):
+    lines = ["[Script Info]","ScriptType: v4.00+","PlayResX: 1080","PlayResY: 1920","WrapStyle: 2","ScaledBorderAndShadow: yes","","[V4+ Styles]",
+    "Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding",
+    "Style: Urdu,Noto Nastaliq Urdu,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,2,40,40,455,1",
+    "Style: Roman,DejaVu Sans,38,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,2,40,40,350,1",
+    "","[Events]","Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text"]
+    ws = r'\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff'
+    literal = str.maketrans({'{': '｛', '}': '｝', '\\': '＼'})
+
+    def time(n):
+        return f'{n//360000}:{n//6000%60:02}:{n//100%60:02}.{n%100:02}'
+
+    def cs(ms):
+        return (ms + 5) // 10
+
+    for phrase in data['phrases']:
+        start, end = cs(phrase['start']), cs(phrase['end'])
+        for style, field, key in [('Urdu', 'urdu', 'urduTokens'), ('Roman', 'roman', 'romanSpans')]:
+            text = phrase[field]
+            if not re.search(f'[^{ws}]', text):
+                continue
+            parts = re.findall(f'[^{ws}]+|[{ws}]+', text)
+            marks = []
+            for i, word in enumerate(phrase.get(key, [])):
+                if word['provenance'] == 'skipped' or word['start'] is None or word['end'] is None:
+                    continue
+                a, z = max(start, cs(word['start'])), min(end, cs(word['end']))
+                if a < z:
+                    marks.append((a, z, i))
+            edges = sorted({start, end, *(v for a, z, _ in marks for v in (a, z))})
+            for a, z in zip(edges, edges[1:]):
+                active = next((i for lo, hi, i in marks if lo <= a < hi), None)
+                chunks, i = [], 0
+                for part in parts:
+                    if re.match(f'[{ws}]', part):
+                        chunks.append(' ' * len(part))
+                    else:
+                        part = part.translate(literal)
+                        chunks.append(r'{\c&H00D7FF&}' + part + r'{\c}' if i == active else part)
+                        i += 1
+                lines.append(f'Dialogue: 0,{time(a)},{time(z)},{style},,0,0,0,,'+''.join(chunks))
+    return '\n'.join(lines) + '\n'
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('timing', type=Path)
     parser.add_argument('--timeline', type=Path, help='Read a timeline template and print a copy with its captions replaced')
+    parser.add_argument('--ass', action='store_true', help='Print karaoke ASS instead of JSON')
     args = parser.parse_args()
+    if args.ass and args.timeline:
+        parser.error('--ass cannot be combined with --timeline')
     try:
         data = validate(json.loads(args.timing.read_text(encoding='utf-8')))
+        if args.ass:
+            print(karaoke_ass(data), end='')
+            return
         result = captions(data)
         if args.timeline:
             timeline = json.loads(args.timeline.read_text(encoding='utf-8'))
