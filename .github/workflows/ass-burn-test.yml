@@ -1,0 +1,52 @@
+name: Karaoke ASS burn test
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  burn:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install libass-enabled FFmpeg and Roman font
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - name: Generate neutral timing fixture and compare both exporters
+        run: |
+          python3 - <<'PY'
+          import json
+          def words(prefix, text):
+              return [dict(id=f'p1-{prefix}{i+1}',text=w,start=250+i*750,end=1000+i*750,provenance='reviewed') for i,w in enumerate(text.split())]
+          urdu, roman = 'نیلا آسمان', 'Neela aasman'
+          with open('sample.uct.json','w',encoding='utf-8') as f:
+              json.dump(dict(format='uctjson',version=1,source=dict(filename='silent.wav',duration=2000,fingerprint='0-2000'),phrases=[dict(id='p1',urdu=urdu,roman=roman,start=250,end=1750,urduTokens=words('u',urdu),romanSpans=words('r',roman))]),f,ensure_ascii=False)
+          PY
+          python3 tools/render-adapter/uct_to_timeline.py sample.uct.json --ass > sample.ass
+          node <<'JS'
+          const fs = require('node:fs');
+          const vm = require('node:vm');
+          const app = fs.readFileSync('app.js','utf8');
+          const fn = app.slice(app.indexOf('function karaokeAss('));
+          const phrases = JSON.parse(fs.readFileSync('sample.uct.json','utf8')).phrases;
+          const actual = vm.runInNewContext(fn + '\nkaraokeAss(phrases)', {phrases});
+          require('node:assert/strict').equal(actual, fs.readFileSync('sample.ass','utf8'));
+          JS
+      - name: Burn and measure changed highlight pixels
+        run: |
+          mkdir -p test-fonts
+          cp NotoNastaliqUrdu.ttf test-fonts/
+          ffmpeg -v error -f lavfi -i color=c=0x101018:s=1080x1920:r=24:d=2 -vf 'ass=sample.ass:fontsdir=test-fonts:shaping=complex' -c:v libx264 -crf 0 -pix_fmt yuv420p burned.mp4
+          for t in 0.50 1.25; do
+            ffmpeg -v error -ss "$t" -i burned.mp4 -frames:v 1 -f rawvideo -pix_fmt rgb24 "$t.rgb"
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          def mask(path, lo, hi):
+              rgb = Path(path).read_bytes()
+              assert len(rgb) == 1080 * 1920 * 3
+              return {p for p in range(lo*1080, hi*1080) if rgb[3*p]>180 and rgb[3*p+1]>130 and rgb[3*p+2]<100}
+          for style, lo, hi in [('Urdu', 1250, 1470), ('Roman', 1510, 1580)]:
+              a, b = mask('0.50.rgb',lo,hi), mask('1.25.rgb',lo,hi)
+              print(style, 'highlight pixels removed/added:', len(a-b),len(b-a))
+              assert len(a-b)>30 and len(b-a)>30, f'{style}: yellow highlight did not move'
+          PY
